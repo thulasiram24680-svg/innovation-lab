@@ -34,26 +34,19 @@ canvas{margin-top:20px;}
 
 <h3>Controls</h3>
 <div class="card">Relay1<div id="r1t" class="toggle" onclick="toggleRelay(1)"></div></div>
-<div class="card">Relay2<div id="r2t" class="toggle" onclick="toggleRelay(2)"></div></div>
 
 <h3>Relay 1</h3>
 <div class="card">Voltage<div id="r1v">0</div></div>
 <div class="card">Current<div id="r1c">0</div></div>
 <div class="card">PF<div id="r1pf">0</div></div>
 
-<h3>Relay 2</h3>
-<div class="card">Voltage<div id="r2v">0</div></div>
-<div class="card">Current<div id="r2c">0</div></div>
-<div class="card">PF<div id="r2pf">0</div></div>
-
 <canvas id="chart1"></canvas>
-<canvas id="chart2"></canvas>
 
 </div>
 
 <script>
 
-// 🔥 YOUR FIREBASE (FIXED)
+// 🔥 FIREBASE CONFIG
 var firebaseConfig = {
   apiKey: "PASTE_YOUR_API_KEY_HERE",
   databaseURL: "https://innovation-lab-5047c-default-rtdb.asia-southeast1.firebasedatabase.app"
@@ -81,53 +74,35 @@ function sync(id,state){
 db.ref("status/relay1State").on("value", s=>{
   if(s.exists()) sync("r1t",s.val());
 });
-db.ref("status/relay2State").on("value", s=>{
-  if(s.exists()) sync("r2t",s.val());
-});
 
-// 🔹 CONTROL
+// 🔹 CONTROL (ONLY RELAY 1)
 function toggleRelay(n){
   let el=document.getElementById("r"+n+"t");
   let state=el.classList.contains("active")?0:1;
-  db.ref("control/relay"+n).set(state);
+  db.ref("control/relay1").set(state);
 }
 
 // 🔹 VALUES
 let r1v=0,r1c=0,r1pf=0;
-let r2v=0,r2c=0,r2pf=0;
 
-// 🔹 READ DATA (SAFE)
+// 🔹 SAFE DISPLAY
 function safeSet(id,val,unit=""){
   if(val==null) return;
   document.getElementById(id).innerHTML=val+unit;
 }
 
-// Relay1
+// 🔹 READ DATA
 db.ref("relay1/voltage").on("value", s=>{r1v=s.val();safeSet("r1v",r1v," V");});
 db.ref("relay1/current").on("value", s=>{r1c=s.val();safeSet("r1c",r1c," A");});
 db.ref("relay1/pf").on("value", s=>{r1pf=s.val();safeSet("r1pf",r1pf);});
-
-// Relay2
-db.ref("relay2/voltage").on("value", s=>{r2v=s.val();safeSet("r2v",r2v," V");});
-db.ref("relay2/current").on("value", s=>{r2c=s.val();safeSet("r2c",r2c," A");});
-db.ref("relay2/pf").on("value", s=>{r2pf=s.val();safeSet("r2pf",r2pf);});
 
 // 🔹 GRAPH
 let chart1=new Chart(document.getElementById("chart1"),{
   type:'line',
   data:{labels:[],datasets:[
-    {label:'V1',data:[]},
-    {label:'I1',data:[]},
-    {label:'PF1',data:[]}
-  ]}
-});
-
-let chart2=new Chart(document.getElementById("chart2"),{
-  type:'line',
-  data:{labels:[],datasets:[
-    {label:'V2',data:[]},
-    {label:'I2',data:[]},
-    {label:'PF2',data:[]}
+    {label:'Voltage',data:[]},
+    {label:'Current',data:[]},
+    {label:'PF',data:[]}
   ]}
 });
 
@@ -135,25 +110,17 @@ setInterval(()=>{
   let t=new Date().toLocaleTimeString();
 
   chart1.data.labels.push(t);
-  chart2.data.labels.push(t);
 
   chart1.data.datasets[0].data.push(r1v||0);
   chart1.data.datasets[1].data.push(r1c||0);
   chart1.data.datasets[2].data.push(r1pf||0);
 
-  chart2.data.datasets[0].data.push(r2v||0);
-  chart2.data.datasets[1].data.push(r2c||0);
-  chart2.data.datasets[2].data.push(r2pf||0);
-
   if(chart1.data.labels.length>10){
     chart1.data.labels.shift();
-    chart2.data.labels.shift();
     chart1.data.datasets.forEach(d=>d.data.shift());
-    chart2.data.datasets.forEach(d=>d.data.shift());
   }
 
   chart1.update();
-  chart2.update();
 
 },2000);
 
