@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>EnerVision - Smart Energy System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;500;700&display=swap" rel="stylesheet">
+
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+*{margin:0;padding:0;font-family:'Poppins';}
+body{background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);color:white;display:flex;justify-content:center;}
+.container{width:95%;max-width:1200px;padding:20px;border-radius:20px;background:rgba(255,255,255,0.05);}
+h1{text-align:center;}
+.status{text-align:center;margin:10px;font-weight:bold;}
+.online{color:#00ffcc;} .offline{color:red;}
+.card{display:inline-block;width:30%;margin:10px;padding:15px;border-radius:10px;background:rgba(255,255,255,0.08);text-align:center;}
+.toggle{width:50px;height:25px;background:grey;border-radius:20px;position:relative;cursor:pointer;margin:auto;}
+.toggle::before{content:"";width:20px;height:20px;background:white;position:absolute;top:2.5px;left:3px;border-radius:50%;transition:0.3s;}
+.toggle.active{background:#00ffcc;} .toggle.active::before{transform:translateX(25px);}
+canvas{margin-top:20px;}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>⚡ EnerVision - Smart Energy System</h1>
+<div id="deviceStatus" class="status">Checking...</div>
+
+<h3>Controls</h3>
+<div class="card">Relay1<div id="r1t" class="toggle" onclick="toggleRelay(1)"></div></div>
+<div class="card">Relay2<div id="r2t" class="toggle" onclick="toggleRelay(2)"></div></div>
+
+<h3>Relay 1</h3>
+<div class="card">Voltage<div id="r1v">0</div></div>
+<div class="card">Current<div id="r1c">0</div></div>
+<div class="card">PF<div id="r1pf">0</div></div>
+
+<h3>Relay 2</h3>
+<div class="card">Voltage<div id="r2v">0</div></div>
+<div class="card">Current<div id="r2c">0</div></div>
+<div class="card">PF<div id="r2pf">0</div></div>
+
+<canvas id="chart1"></canvas>
+<canvas id="chart2"></canvas>
+
+</div>
+
+<script>
+
+// 🔥 YOUR FIREBASE (FIXED)
+var firebaseConfig = {
+  apiKey: "PASTE_YOUR_API_KEY_HERE",
+  databaseURL: "https://innovation-lab-5047c-default-rtdb.asia-southeast1.firebasedatabase.app"
+};
+
+firebase.initializeApp(firebaseConfig);
+var db = firebase.database();
+
+// 🔹 DEVICE STATUS
+db.ref("status/lastSeen").on("value", s=>{
+  if(!s.exists()) return;
+  let diff=Math.floor(Date.now()/1000)-s.val();
+  let el=document.getElementById("deviceStatus");
+  if(diff<5){el.innerHTML="🟢 ONLINE";el.className="status online";}
+  else{el.innerHTML="🔴 OFFLINE";el.className="status offline";}
+});
+
+// 🔹 RELAY SYNC
+function sync(id,state){
+  let el=document.getElementById(id);
+  if(state==1) el.classList.add("active");
+  else el.classList.remove("active");
+}
+
+db.ref("status/relay1State").on("value", s=>{
+  if(s.exists()) sync("r1t",s.val());
+});
+db.ref("status/relay2State").on("value", s=>{
+  if(s.exists()) sync("r2t",s.val());
+});
+
+// 🔹 CONTROL
+function toggleRelay(n){
+  let el=document.getElementById("r"+n+"t");
+  let state=el.classList.contains("active")?0:1;
+  db.ref("control/relay"+n).set(state);
+}
+
+// 🔹 VALUES
+let r1v=0,r1c=0,r1pf=0;
+let r2v=0,r2c=0,r2pf=0;
+
+// 🔹 READ DATA (SAFE)
+function safeSet(id,val,unit=""){
+  if(val==null) return;
+  document.getElementById(id).innerHTML=val+unit;
+}
+
+// Relay1
+db.ref("relay1/voltage").on("value", s=>{r1v=s.val();safeSet("r1v",r1v," V");});
+db.ref("relay1/current").on("value", s=>{r1c=s.val();safeSet("r1c",r1c," A");});
+db.ref("relay1/pf").on("value", s=>{r1pf=s.val();safeSet("r1pf",r1pf);});
+
+// Relay2
+db.ref("relay2/voltage").on("value", s=>{r2v=s.val();safeSet("r2v",r2v," V");});
+db.ref("relay2/current").on("value", s=>{r2c=s.val();safeSet("r2c",r2c," A");});
+db.ref("relay2/pf").on("value", s=>{r2pf=s.val();safeSet("r2pf",r2pf);});
+
+// 🔹 GRAPH
+let chart1=new Chart(document.getElementById("chart1"),{
+  type:'line',
+  data:{labels:[],datasets:[
+    {label:'V1',data:[]},
+    {label:'I1',data:[]},
+    {label:'PF1',data:[]}
+  ]}
+});
+
+let chart2=new Chart(document.getElementById("chart2"),{
+  type:'line',
+  data:{labels:[],datasets:[
+    {label:'V2',data:[]},
+    {label:'I2',data:[]},
+    {label:'PF2',data:[]}
+  ]}
+});
+
+setInterval(()=>{
+  let t=new Date().toLocaleTimeString();
+
+  chart1.data.labels.push(t);
+  chart2.data.labels.push(t);
+
+  chart1.data.datasets[0].data.push(r1v||0);
+  chart1.data.datasets[1].data.push(r1c||0);
+  chart1.data.datasets[2].data.push(r1pf||0);
+
+  chart2.data.datasets[0].data.push(r2v||0);
+  chart2.data.datasets[1].data.push(r2c||0);
+  chart2.data.datasets[2].data.push(r2pf||0);
+
+  if(chart1.data.labels.length>10){
+    chart1.data.labels.shift();
+    chart2.data.labels.shift();
+    chart1.data.datasets.forEach(d=>d.data.shift());
+    chart2.data.datasets.forEach(d=>d.data.shift());
+  }
+
+  chart1.update();
+  chart2.update();
+
+},2000);
+
+</script>
+
+</body>
+</html>
